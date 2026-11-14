@@ -26,10 +26,10 @@ try:
     from aiohttp import web
     import folder_paths
 except Exception as e:  # 不在 ComfyUI 里时应静默失败，不拖垮启动
-    print(f"[mirror-fetch] 无法加载 ComfyUI 依赖: {e}")
+    print(f"[mirror-fetch] could not load ComfyUI modules: {e}")
     PromptServer = None
 
-VERSION = "0.2.10"
+VERSION = "0.2.11"
 MIRROR = os.environ.get("HF_MIRROR", "https://hf-mirror.com")
 UA = {"User-Agent": "comfyui-mirror-fetch/" + VERSION}
 
@@ -197,22 +197,22 @@ def friendly_error(e):
     if ("unexpected_eof" in low or "eof occurred" in low or "connection reset" in low
             or "reset by peer" in low or "forcibly closed" in low or "10054" in low
             or "10053" in low or "aborted" in low):
-        return "连接被中途断开（网络不稳），已下载的部分保留着，点「重试」接着下"
+        return "Connection dropped mid-transfer (unstable network). The downloaded part is kept - press Retry to resume."
     if "timed out" in low or "timeout" in low:
-        return "连接超时。可以点「重试」，或先下载别的文件"
+        return "Connection timed out. Press Retry, or download another file first."
     if "ssl" in low or "certificate" in low:
-        return "TLS 握手失败（网络被干扰或代理没开），换个时间重试"
+        return "TLS handshake failed (network interference or a proxy that is not running). Try again later."
     if "403" in low or "forbidden" in low:
-        return "镜像拒绝了这个文件（可能需要登录或已下架）"
+        return "The mirror refused this file (login required, or it was taken down)."
     if "404" in low or "not found" in low:
-        return "镜像上没有这个文件（文件名可能被改过）"
+        return "This file is not on the mirror (it may have been renamed)."
     if "no space" in low or "errno 28" in low:
-        return "磁盘空间不够"
+        return "Not enough disk space."
     if "permission" in low or "access is denied" in low:
-        return "没有写入权限，检查 models 目录的权限"
-    if "下载不完整" in msg:
+        return "No write permission - check the permissions on the models folder."
+    if "Incomplete download" in msg:
         return msg          # 这条本来就是我们自己写的中文
-    if "已取消" in msg:
+    if msg.startswith("Cancelled"):
         return msg
     # 兜底：保留类型名和短消息，别甩整段堆栈
     return f"{name}: {msg[:120]}"
@@ -268,7 +268,7 @@ def _do_download(job, job_id, url, name, directory):
             with open(tmp, mode) as f:
                 while True:
                     if job.get("stop"):
-                        raise IOError("已取消")
+                        raise IOError("Cancelled")
                     chunk = r.read(1 << 20)
                     if not chunk:
                         break
@@ -282,7 +282,7 @@ def _do_download(job, job_id, url, name, directory):
                         job["eta"] = (total - done) / rate if rate > 0 and total else 0
         # 关键：必须确认下载完整，否则半截文件会被当成成品
         if total and done != total:
-            raise IOError(f"下载不完整: {done}/{total} 字节，已保留 .part 供续传")
+            raise IOError(f"Incomplete download: {done}/{total} bytes; .part kept for resume")
         os.replace(tmp, dest)
         with JOBS_LOCK:
             job.update(state="done", path=dest, speed=0, eta=0)
@@ -511,7 +511,7 @@ if PromptServer is not None:
         routes = PromptServer.instance.routes
     except Exception as _e:
         routes = _NoRoutes()
-        print(f"[mirror-fetch] PromptServer.instance 尚未就绪: {_e}")
+        print(f"[mirror-fetch] PromptServer.instance not ready yet: {_e}")
 else:
     routes = _NoRoutes()
 
@@ -632,7 +632,7 @@ if True:
         directory = body.get("directory") or "diffusion_models"
         url = to_mirror(raw)
         if not url:
-            return web.json_response({"error": f"不支持或不需要改写: {str(raw)[:80]}"}, status=400)
+            return web.json_response({"error": f"Unsupported request: {str(raw)[:80]}"}, status=400)
 
         try:
             directory = safe_dir_name(directory)
@@ -679,4 +679,4 @@ if True:
         with JOBS_LOCK:
             return web.json_response(dict(JOBS))
 
-    print(f"[mirror-fetch] v{VERSION} 已加载，镜像端点 {MIRROR}")
+    print(f"[mirror-fetch] v{VERSION} loaded, mirror endpoint {MIRROR}")

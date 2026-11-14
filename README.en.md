@@ -81,7 +81,7 @@ please upgrade.
 ## Language
 
 **English is the source language** for the UI, code comments and backend messages.
-When `navigator.language` starts with `zh`, a Chinese translation is applied at build time.
+When ComfyUI's own **Comfy.Locale** setting (`Settings → Language`) is Chinese, a Chinese translation is applied at build time. The browser language is not consulted.
 
 One exception: the label list used to locate the official "Download all" button, and the
 regex that finds the missing-models container, stay bilingual on purpose. Those are **match

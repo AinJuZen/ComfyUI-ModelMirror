@@ -365,7 +365,7 @@ function updateNumbers() {
       barEl.style.width = "100%";
       barEl.style.background = "#ff6b6b";
       numEl.style.color = "#ff6b6b";
-      numEl.textContent = zh("Failed: ") + String(job.error || "").slice(0, 60);
+      numEl.textContent = zh("Failed: ") + zh(String(job.error || "")).slice(0, 90);
     } else if (cat === "cancelled") {
       numEl.style.color = "#8a8aa0";
       numEl.textContent = zh("Cancelled");
@@ -393,7 +393,7 @@ function bindCopy() {
     const report = {
       version: window.__mirrorFetchVersion || "",
       mirror: (document.querySelector("#mf-mirror") || {}).textContent || "",
-      language: navigator.language,
+      language: comfyLocale(),
       missing_need_url: needUrlRows.map((r) => ({
         name: r.name, directory: r.directory, state: r.state, have: r.have,
       })),
@@ -770,7 +770,22 @@ try {
 // The source language is English (required for the registry listing).
 // When the browser language is Chinese, T() swaps the display string at build time.
 // 不用「渲染后再改 DOM」的做法：那会半途替换（中英混排），并让观察器自触发、面板闪烁。
-const ZH_MODE = /^zh/i.test(navigator.language || "");
+// 语言来源：ComfyUI 自己的 Comfy.Locale 设置（Comfy-Org/ComfyUI-Manager#3477 审核要求）。
+// 不再读 navigator.language —— 浏览器语言和 ComfyUI 的界面语言可以不一致。
+function comfyLocale() {
+  try {
+    const v = window.app?.ui?.settings?.getSettingValue?.("Comfy.Locale");
+    if (typeof v === "string" && v && v !== "auto") return v;
+  } catch (e) {}
+  // "auto" 时问前端实际生效的那个语言：前端会把结果写到 <html lang>
+  try {
+    const lang = document.documentElement?.getAttribute?.("lang");
+    if (lang) return lang;
+  } catch (e) {}
+  return "en";
+}
+
+const ZH_MODE = /^zh/i.test(comfyLocale());
 
 const ZH = {
   "Mirror Fetch": "镜像补缺",
@@ -784,6 +799,19 @@ const ZH = {
   "Submit failed: ": "提交失败：",
   "Pause all failed": "全部暂停失败",
   "Copy failed": "复制失败",
+  "Connection dropped mid-transfer (unstable network). The downloaded part is kept - press Retry to resume.":
+    "连接被中途断开（网络不稳），已下载的部分保留着，点「重试」接着下",
+  "Connection timed out. Press Retry, or download another file first.":
+    "连接超时。可以点「重试」，或先下载别的文件",
+  "TLS handshake failed (network interference or a proxy that is not running). Try again later.":
+    "TLS 握手失败（网络被干扰或代理没开），换个时间重试",
+  "The mirror refused this file (login required, or it was taken down).":
+    "镜像拒绝了这个文件（可能需要登录或已下架）",
+  "This file is not on the mirror (it may have been renamed).":
+    "镜像上没有这个文件（文件名可能被改过）",
+  "Not enough disk space.": "磁盘空间不够",
+  "No write permission - check the permissions on the models folder.":
+    "没有写入权限，检查 models 目录的权限",
   "Download complete: ": "已下载完成：",
   "Download missing models through a mirror (resumable)": "缺的模型从镜像下载（断点续传）",
   "Rescan": "重新扫描",
